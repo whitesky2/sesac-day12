@@ -1,3 +1,21 @@
 {
-  "mcpServers": {}
+  "mcpServers": {
+    "assistant": {
+      "command": "uv",
+      "args": [
+        "run",
+        "python",
+        "내작업/day12_MCP_도구권한/day12_hw_01_discord_assistant/assistant_server.py"
+      ]
+    },
+    "discord": {
+      "command": "npx",
+      "args": ["-y", "@pasympa/discord-mcp@2.7.1"],
+      "env": {
+        "DISCORD_MCP_TOOLSETS": "discovery,messages",
+        "DISCORD_MCP_READ_ONLY": "true",
+        "DISCORD_ALLOWED_GUILDS": "1584468033903005736"
+      }
+    }
+  }
 }
