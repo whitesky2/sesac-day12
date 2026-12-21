@@ -21,6 +21,7 @@ from permission_policy import (
     POLICY_TABLE,
     build_interrupt_on,
     make_discord_send_tools,
+    make_summary_tool,
     select_agent_tools,
 )
 
@@ -87,6 +88,7 @@ async def main() -> None:
         return "모의 전송 완료"
 
     send_wrappers = make_discord_send_tools(fake_call_tool, ALERT_CHANNEL_ID)
+    send_wrappers.append(make_summary_tool(fake_call_tool))
     allowed_tools = select_agent_tools(_fake_mcp_tools(), send_wrappers)
     interrupt_on = build_interrupt_on(allowed_tools)
 

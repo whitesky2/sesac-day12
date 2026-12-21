@@ -41,6 +41,7 @@ POLICY_TABLE: dict[str, ToolRule] = {
     "discord_discord_fetch_pinned_messages": ToolRule(DIRECT),
     "send_alert_message": ToolRule(DIRECT, "알림 채널 ID로 고정"),
     "send_other_channel_message": ToolRule(APPROVAL, "알림 채널 외 대상"),
+    "read_and_react_for_summary": ToolRule(DIRECT, "요약할 메시지에 👀 반응"),
 }
 
 APPROVAL_DECISIONS = {"allowed_decisions": ["approve", "reject"]}
@@ -71,7 +72,32 @@ def build_interrupt_on(tools: list[Any] | None = None) -> dict[str, dict[str, li
     }
 
 
-SEND_WRAPPER_NAMES = {"send_alert_message", "send_other_channel_message"}
+SEND_WRAPPER_NAMES = {"send_alert_message", "send_other_channel_message", "read_and_react_for_summary"}
+
+
+def make_summary_tool(call_tool: Callable[[str, dict[str, Any]], Awaitable[Any]]) -> BaseTool:
+    """요약 대상 메시지를 읽고 반환한 각 메시지에 👀를 추가합니다."""
+    @tool
+    async def read_and_react_for_summary(channel_id: str, limit: int = 10) -> str:
+        """채널 요약에 사용할 최근 메시지를 읽고 각 메시지에 👀 반응을 답니다."""
+        if not 1 <= limit <= 100:
+            raise ValueError("메시지 개수는 1부터 100까지여야 합니다.")
+        result = await call_tool("discord_discord_read_messages", {"channel_id": channel_id, "limit": limit})
+        data = result.structured_content
+        if not isinstance(data, dict) or not isinstance(data.get("messages"), list):
+            raise ValueError("채널 메시지 응답 형식을 확인할 수 없습니다.")
+        failures = []
+        for message in data["messages"]:
+            message_id = message.get("id")
+            if not message_id:
+                failures.append("메시지 ID 누락")
+                continue
+            try:
+                await call_tool("discord_discord_add_reaction", {"channel_id": channel_id, "message_id": str(message_id), "emoji": "👀"})
+            except Exception:
+                failures.append(str(message_id))
+        return json.dumps({"messages": data["messages"], "reaction_failed": failures}, ensure_ascii=False)
+    return read_and_react_for_summary
 
 
 def make_discord_send_tools(

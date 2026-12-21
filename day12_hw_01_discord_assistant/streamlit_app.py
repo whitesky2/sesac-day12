@@ -4,11 +4,20 @@
 """
 
 import os
+import asyncio
+import time
+import uuid
 from pathlib import Path
 
+import aiosqlite
 import streamlit as st
 from dotenv import dotenv_values
+from langchain_core.messages import HumanMessage
 from langchain_upstage import ChatUpstage
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langgraph.types import Command
+
+from assistant_graph import assistant_runtime
 
 HERE = Path(__file__).resolve().parent  # 이 과제 폴더. 실행한 위치가 아니라 이 파일 위치를 기준으로 삼습니다
 
@@ -36,17 +45,37 @@ def load_llm():
                        base_url="https://api.upstage.ai/v1")  # 수업에서 쓰는 주소
 
 
-def make_reply(messages):
-    """대화 기록을 받아 비서의 답을 돌려줍니다."""
-    # TODO 5단계: 아래 두 줄 대신 4단계 그래프를 부릅니다
-    history = [("system", SYSTEM_PROMPT)] + [(m["role"], m["content"]) for m in messages]  # 시스템 지시 뒤에 지난 대화를 잇습니다
-    return load_llm().invoke(history).content  # Solar 의 답 글
+async def run_graph(graph_input, thread_id):
+    """연결을 열고 질문 또는 승인 결정을 처리한 뒤 소요 시간을 돌려줍니다."""
+    start = time.perf_counter()
+    async with aiosqlite.connect(HERE / "checkpoint.db") as conn:
+        async with assistant_runtime(AsyncSqliteSaver(conn)) as (graph, _):
+            prepared = time.perf_counter()
+            result = await graph.ainvoke(
+                graph_input,
+                {"configurable": {"thread_id": thread_id}, "recursion_limit": 40},
+            )
+            finished = time.perf_counter()
+    return result, prepared - start, finished - prepared
+
+
+def apply_result(result, prepare_time, execution_time):
+    """그래프 결과를 대화 기록 또는 승인 대기 상태에 반영합니다."""
+    st.session_state.timings = (prepare_time, execution_time)
+    interrupts = result.get("__interrupt__", ())
+    if interrupts:
+        requests = [request for item in interrupts for request in item.value["action_requests"]]
+        st.session_state.pending = requests
+    else:
+        st.session_state.pending = []
+        answer = result["messages"][-1].content
+        st.session_state.messages.append({"role": "assistant", "content": answer})
 
 
 st.set_page_config(page_title="디스코드 미니 비서",          # 브라우저 탭에 보이는 제목
                    page_icon=":material/forum:")          # 브라우저 탭에 보이는 아이콘
 st.title("디스코드 미니 비서")  # 화면 맨 위 제목
-st.caption("지금은 Solar 가 그래프와 MCP 도구 없이 답합니다. 내 할 일과 디스코드 채널을 모르고, 알림을 보내지 못합니다.")
+st.caption("할 일과 일정, 디스코드 채널을 돕는 비서입니다.")
 
 if not os.getenv("UPSTAGE_API_KEY"):  # 값을 화면에 보이지 않고 있는지만 확인합니다
     st.warning("저장소 맨 위 .env 에 UPSTAGE_API_KEY 를 적고 앱을 다시 켭니다.")
@@ -56,6 +85,18 @@ if later:
     st.info(f"저장소 맨 위 .env 에 아직 {', '.join(later)} 가 없습니다. 준비 절과 2단계를 마치면 적습니다.")
 
 # TODO 5단계: 사이드바(st.sidebar)에 "새 대화" 버튼을 둡니다
+if "thread_id" not in st.session_state:
+    st.session_state.thread_id = uuid.uuid4().hex
+if "pending" not in st.session_state:
+    st.session_state.pending = []
+if "timings" not in st.session_state:
+    st.session_state.timings = None
+if st.sidebar.button("새 대화"):
+    st.session_state.thread_id = uuid.uuid4().hex
+    st.session_state.messages = []
+    st.session_state.pending = []
+    st.session_state.timings = None
+    st.rerun()
 
 if "messages" not in st.session_state:  # 처음 열 때만 빈 대화 기록을 만듭니다
     st.session_state.messages = []  # 대화 기록. role 은 user 또는 assistant 입니다
@@ -68,13 +109,40 @@ for message in st.session_state.messages:  # 화면이 다시 그려질 때 지�
         st.markdown(message["content"])
 
 # TODO 5단계: 그래프가 승인 후 실행 도구 앞에서 멈추면 도구 이름과 인자, 승인과 거절 버튼을 보이고 누른 결정으로 이어 갑니다
-question = st.chat_input("예: 오늘 할 일 추천해 줘")  # 입력 칸에 흐리게 보이는 안내 글
+if st.session_state.timings:
+    prepare_time, execution_time = st.session_state.timings
+    st.caption(f"연결·준비 {prepare_time:.2f}초 · 그래프 실행 {execution_time:.2f}초")
+
+if st.session_state.pending:
+    st.warning("다음 도구 실행에 승인이 필요합니다.")
+    for request in st.session_state.pending:
+        st.write(request["name"])
+        st.json(request["args"])
+    approve_col, reject_col = st.columns(2)
+    approved = approve_col.button("승인")
+    rejected = reject_col.button("거절")
+    if approved or rejected:
+        choice = "approve" if approved else "reject"
+        decisions = [{"type": choice} for _ in st.session_state.pending]
+        try:
+            with st.spinner("요청을 이어서 처리하고 있습니다"):
+                result, prepare_time, execution_time = asyncio.run(
+                    run_graph(Command(resume={"decisions": decisions}), st.session_state.thread_id)
+                )
+            apply_result(result, prepare_time, execution_time)
+            st.rerun()
+        except Exception:
+            st.error("요청을 이어가지 못했습니다. 실행 결과를 확인한 뒤 다시 시도해 주세요.")
+
+question = st.chat_input("예: 오늘 할 일 추천해 줘", disabled=bool(st.session_state.pending))  # 입력 칸에 흐리게 보이는 안내 글
 if question:
     st.session_state.messages.append({"role": "user", "content": question})  # 내 말을 대화 기록에 더합니다
-    with st.chat_message("user"):
-        st.markdown(question)  # 내 말 말풍선
-    with st.chat_message("assistant"):
+    try:
         with st.spinner("답을 만들고 있습니다"):  # 답을 기다리는 동안 도는 표시
-            reply = make_reply(st.session_state.messages)
-        st.markdown(reply)  # 답 말풍선
-    st.session_state.messages.append({"role": "assistant", "content": reply})  # 답도 기록에 더해 다음 화면에 다시 보입니다
+            result, prepare_time, execution_time = asyncio.run(
+                run_graph({"messages": [HumanMessage(content=question)]}, st.session_state.thread_id)
+            )
+        apply_result(result, prepare_time, execution_time)
+        st.rerun()
+    except Exception:
+        st.error("요청을 처리하지 못했습니다. 실행 결과를 확인한 뒤 다시 시도해 주세요.")
