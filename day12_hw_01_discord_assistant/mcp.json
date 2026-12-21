@@ -13,7 +13,7 @@
       "args": ["-y", "@pasympa/discord-mcp@2.7.1"],
       "env": {
         "DISCORD_MCP_TOOLSETS": "discovery,messages",
-        "DISCORD_MCP_READ_ONLY": "true",
+        "DISCORD_MCP_READ_ONLY": "false",
         "DISCORD_ALLOWED_GUILDS": "1584468033903005736"
       }
     }

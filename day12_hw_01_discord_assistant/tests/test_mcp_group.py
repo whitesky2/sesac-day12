@@ -41,13 +41,17 @@ def _make_client(server_config: dict[str, Any], extra_env: dict[str, str] | None
     return Client(transport)
 
 
-def _read_only_hint(tool: Any) -> bool | None:
+def _annotation_hint(tool: Any, camel_name: str, snake_name: str) -> bool | None:
     annotations = getattr(tool, "annotations", None)
     if isinstance(annotations, dict):
-        return annotations.get("readOnlyHint", annotations.get("read_only_hint"))
+        return annotations.get(camel_name, annotations.get(snake_name))
     if annotations is None:
         return None
-    return getattr(annotations, "read_only_hint", None)
+    return getattr(annotations, snake_name, None)
+
+
+def _shown(value: bool | None) -> str:
+    return "미표시" if value is None else str(value)
 
 
 def _walk_channel_records(value: Any) -> Iterator[dict[str, Any]]:
@@ -125,9 +129,12 @@ async def main() -> None:
 
     async with group:
         tools = await group.list_tools()
-        print("도구와 읽기 전용 표시:")
+        print("| 도구 이름 | 읽기 전용(readOnlyHint) | 파괴적(destructiveHint) |")
+        print("|---|---:|---:|")
         for tool in tools:
-            print(f"- {tool.name}: readOnlyHint={_read_only_hint(tool)}")
+            read_only = _annotation_hint(tool, "readOnlyHint", "read_only_hint")
+            destructive = _annotation_hint(tool, "destructiveHint", "destructive_hint")
+            print(f"| {tool.name} | {_shown(read_only)} | {_shown(destructive)} |")
 
         channels_result = await group.call_tool(
             "discord_discord_list_channels",
