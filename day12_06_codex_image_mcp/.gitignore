@@ -1,0 +1,5 @@
+# 만든 이미지는 저장소에 올리지 않습니다(outputs/ 폴더만 남김)
+outputs/*
+!outputs/.gitkeep
+# 체크포인터가 대화를 저장하는 파일
+checkpoint.db*

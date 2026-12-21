@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "career": {
+      "command": "uv",
+      "args": [
+        "run",
+        "python",
+        "career_server.py"
+      ]
+    }
+  }
+}

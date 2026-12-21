@@ -1,0 +1,42 @@
+{
+  "mcpServers": {
+    "db": {
+      "command": "uvx",
+      "args": [
+        "--with",
+        "mcp==1.30.0",
+        "mcp-sqlite==0.3.2",
+        "data/chinook.db",
+        "--metadata",
+        "data/chinook.yml"
+      ],
+      "env": {
+        "PYTHONUTF8": "1"
+      }
+    },
+    "python": {
+      "command": "uvx",
+      "args": [
+        "--python",
+        "3.12",
+        "--from",
+        "mcp-python-interpreter==1.2.3",
+        "--with",
+        "mcp==1.30.0",
+        "--with",
+        "fastmcp==3.4.16",
+        "--with",
+        "pandas==3.1.2",
+        "--with",
+        "matplotlib==3.11.2",
+        "mcp-python-interpreter",
+        "--dir",
+        "."
+      ],
+      "env": {
+        "PYTHONUTF8": "1",
+        "MPLBACKEND": "Agg"
+      }
+    }
+  }
+}

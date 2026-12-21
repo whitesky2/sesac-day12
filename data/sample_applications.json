@@ -1,0 +1,16 @@
+[
+  {
+    "posting_number": 1,
+    "company": "카카오",
+    "role": "AI 서비스 기획자",
+    "deadline": "2026-12-21",
+    "status": "서류 제출"
+  },
+  {
+    "posting_number": 2,
+    "company": "카카오",
+    "role": "백엔드 개발자",
+    "deadline": "2027-01-08",
+    "status": "지원 예정"
+  }
+]

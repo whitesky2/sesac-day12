@@ -1,0 +1,3 @@
+# 만든 차트와 보고서는 저장소에 올리지 않습니다(outputs/ 폴더만 남김)
+outputs/*
+!outputs/.gitkeep

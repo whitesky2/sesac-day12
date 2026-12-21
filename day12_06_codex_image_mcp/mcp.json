@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "image": {
+      "command": "uv",
+      "args": [
+        "run",
+        "python",
+        "image_server.py"
+      ]
+    }
+  }
+}

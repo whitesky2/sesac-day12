@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "sqlite": {
+      "command": "uvx",
+      "args": [
+        "--with",
+        "mcp==1.30.0",
+        "mcp-sqlite==0.3.2",
+        "data/chinook.db",
+        "--metadata",
+        "data/chinook.yml"
+      ],
+      "env": {
+        "PYTHONUTF8": "1"
+      }
+    }
+  }
+}
